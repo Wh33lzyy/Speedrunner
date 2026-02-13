@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speedrunner: Star Rivals</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;700&display=swap');
+        body { font-family: 'Inter', sans-serif; overflow: hidden; background: #0a0a0a; margin: 0; color: white; }
+        h1, h2, .font-bungee { font-family: 'Bungee', cursive; }
+        canvas { display: block; background: #000; image-rendering: pixelated; }
+        .ui-panel { background: rgba(15, 15, 15, 0.95); border: 4px solid #333; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
+        .vote-card { border: 2px solid #444; transition: all 0.2s; cursor: pointer; }
+        .vote-card.selected { border-color: #fbbf24; background: rgba(251, 191, 36, 0.1); transform: scale(1.05); }
+    </style>
+</head>
+<body class="flex items-center justify-center h-screen">
+
+    <!-- UI Overlay -->
+    <div id="ui-overlay" class="absolute inset-0 z-10 flex items-center justify-center p-4">
+        
+        <!-- Main Menu -->
+        <div id="menu-main" class="ui-panel p-10 w-full max-w-lg text-center">
+            <h1 class="text-6xl mb-2 text-yellow-400 italic">SPEEDRUNNER</h1>
+            <p class="text-gray-500 mb-8 tracking-[0.3em] uppercase text-xs">Star Rivals Edition</p>
+            
+            <div class="space-y-6">
+                <input id="user-name" type="text" maxlength="12" placeholder="RUNNER NICKNAME" class="w-full bg-neutral-900 border-2 border-neutral-800 p-4 text-white focus:border-yellow-400 outline-none text-center font-bold">
+                <div class="flex gap-4">
+                    <button id="btn-create" class="flex-1 py-4 bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-lg">CREATE LOBBY</button>
+                    <div class="flex-1 flex gap-2">
+                        <input id="join-code" type="text" placeholder="CODE" class="w-24 bg-neutral-900 border-2 border-neutral-800 text-center uppercase outline-none">
+                        <button id="btn-join" class="flex-1 bg-white hover:bg-gray-200 text-black font-bold">JOIN</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lobby & Voting -->
+        <div id="menu-lobby" class="ui-panel p-8 w-full max-w-2xl text-center hidden">
+            <div class="flex justify-between items-center mb-6">
+                <div class="text-left">
+                    <p class="text-xs text-gray-500 uppercase font-bold">Room Code</p>
+                    <p id="display-code" class="text-3xl text-yellow-400 font-bungee">----</p>
+                </div>
+                <div id="player-count" class="bg-white/10 px-4 py-2 rounded font-bold text-sm">1/6 Players</div>
+            </div>
+
+            <div id="voting-section" class="mb-8">
+                <h2 class="text-xl mb-4 uppercase tracking-wider">Vote for Arena</h2>
+                <div class="grid grid-cols-3 gap-4">
+                    <div onclick="voteArena(0)" id="vote-0" class="vote-card p-4 rounded bg-blue-900/20">
+                        <div class="h-20 bg-blue-500/20 mb-2 rounded"></div>
+                        <p class="text-xs font-bold uppercase">Neon City</p>
+                        <p id="count-0" class="text-lg font-bungee text-yellow-400">0</p>
+                    </div>
+                    <div onclick="voteArena(1)" id="vote-1" class="vote-card p-4 rounded bg-red-900/20">
+                        <div class="h-20 bg-red-500/20 mb-2 rounded"></div>
+                        <p class="text-xs font-bold uppercase">Lava Grotto</p>
+                        <p id="count-1" class="text-lg font-bungee text-yellow-400">0</p>
+                    </div>
+                    <div onclick="voteArena(2)" id="vote-2" class="vote-card p-4 rounded bg-emerald-900/20">
+                        <div class="h-20 bg-emerald-500/20 mb-2 rounded"></div>
+                        <p class="text-xs font-bold uppercase">Cloud Peaks</p>
+                        <p id="count-2" class="text-lg font-bungee text-yellow-400">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="player-list" class="flex flex-wrap gap-2 justify-center mb-8"></div>
+
+            <button id="btn-start" class="w-full py-4 bg-green-500 hover:bg-green-400 text-black font-bold text-xl hidden">START MATCH</button>
+            <p id="waiting-msg" class="text-gray-500 italic text-sm">Waiting for runners...</p>
+        </div>
+
+        <!-- Round Results -->
+        <div id="menu-results" class="ui-panel p-10 w-full max-w-md text-center hidden">
+            <h2 id="winner-title" class="text-4xl font-bungee mb-2 text-yellow-400">ROUND OVER!</h2>
+            <p id="winner-name" class="text-white mb-8 text-xl font-bold">PLAYER won the round!</p>
+            <div id="stars-leaderboard" class="space-y-3 mb-8"></div>
+            <button id="btn-next-round" class="w-full py-4 bg-yellow-400 text-black font-bold uppercase tracking-widest hidden">Next Round</button>
+            <button id="btn-restart" class="w-full py-4 bg-yellow-400 text-black font-bold uppercase tracking-widest hidden">New Match</button>
+            <p id="results-waiting" class="text-sm text-gray-500 italic">Waiting for host...</p>
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="game-ui" class="absolute top-0 left-0 w-full p-6 pointer-events-none hidden z-20">
+        <div class="flex justify-between items-start">
+            <div class="space-y-2">
+                <div class="bg-black/80 px-4 py-2 border-l-4 border-yellow-400">
+                    <div id="round-indicator" class="text-[10px] text-yellow-400 font-bold uppercase">Round 1</div>
+                    <div id="timer" class="text-2xl font-bungee text-white">0.00</div>
+                </div>
+                <div id="player-stars-hud" class="flex gap-2"></div>
+            </div>
+            <div id="countdown" class="text-9xl font-bungee text-white opacity-0 transition-all scale-150 mt-40 mr-auto ml-auto">3</div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- ARENA DATA ---
+        const ARENAS = [
+            {
+                name: "Neon City",
+                color: "#1e1b4b",
+                bg: "#020617",
+                map: [
+                    "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+                    "1                                                                                                                     1",
+                    "1     7                                                                                                               1",
+                    "1   11111          11111                                                                                              1",
+                    "1                                                                                                                     1",
+                    "1            1111           1111                                                                                      1",
+                    "1                                                                                                                     1",
+                    "1      111            1111           4                                                                                1",
+                    "1                                   1111                                                                              1",
+                    "1               111                                                                                                   1",
+                    "1                                                                                                                     1",
+                    "1      2222222             5               11111            1111111111111111                                          1",
+                    "1      1111111            111              1   1            1              1                                          1",
+                    "1                                          1 4 1            1      3       1                                          1",
+                    "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+                ]
+            },
+            {
+                name: "Lava Grotto",
+                color: "#450a0a",
+                bg: "#0c0a09",
+                map: [
+                    "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+                    "1                                                                                                                     1",
+                    "1                                                                                                                     1",
+                    "1   11111      11111                                                                                                  1",
+                    "1                                                                                                                     1",
+                    "1            1111           1111                                                                                      1",
+                    "1                                                                                                                     1",
+                    "1      111            1111          1111                                                                              1",
+                    "1                                                                                                                     1",
+                    "1               111            4                                                                                      1",
+                    "1                             111                                                                                     1",
+                    "1      2222222                                 11111            1111111111111111                                      1",
+                    "1      1111111            111                  1   1            1              1                                      1",
+                    "1                         4                    1 4 1            1      3       1                                      1",
+                    "1111111888888888888888888111118888888888888888811111888888888888111111111111111111111111111111111111111111111111111111"
+                ]
+            },
+            {
+                name: "Cloud Peaks",
+                color: "#064e3b",
+                bg: "#ecfdf5",
+                map: [
+                    "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+                    "1                                                                                 1                                   1",
+                    "1                                                                                 1                                   1",
+                    "1                                                        111                      1                                   1",
+                    "1                                                                                 1        3                          1",
+                    "1                                          111111                                 11111111111111                      1",
+                    "1                                                                                 1                                   1",
+                    "1                                 1111                                            1                                   1",
+                    "1                                                                                 1                                   1",
+                    "1                        111                                                      1                                   1",
+                    "1                                                                                 1                                   1",
+                    "1               111                                                               1                                   1",
+                    "1                                                                                 1                                   1",
+                    "1      111                                                                        1                                   1",
+                    "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+                ]
+            }
+        ];
+
+        // --- ENGINE ---
+        const TILE_SIZE = 40;
+        const GRAVITY = 0.45;
+        const JUMP_FORCE = -10.5;
+        const FRICTION = 0.85;
+        const ACCEL = 0.6;
+        const MAX_SPEED = 8;
+
+        let canvas, ctx;
+        let walls = [], spikes = [], checkpoints = [], items = [], lava = [], finishLine = null;
+        let activeArena = 0;
+
+        class Player {
+            constructor(id, name) {
+                this.id = id;
+                this.name = name;
+                this.stars = 0;
+                this.color = `hsl(${Math.random() * 360}, 70%, 50%)`;
+                this.reset();
+            }
+            reset() {
+                this.x = 100; this.y = 400;
+                this.vx = 0; this.vy = 0;
+                this.spawnX = 100; this.spawnY = 400;
+                this.grounded = false;
+                this.finished = false;
+                this.eliminated = false;
+                this.finishTime = null;
+                this.jumpBoost = 0;
+                this.speedBoost = 0;
+            }
+            update() {
+                if (this.finished || this.eliminated || gameState !== 'PLAYING') return;
+
+                // Move X
+                if (keys['ArrowLeft'] || keys['a']) this.vx -= ACCEL + this.speedBoost;
+                if (keys['ArrowRight'] || keys['d']) this.vx += ACCEL + this.speedBoost;
+                this.vx *= FRICTION;
+                
+                // Jump
+                this.vy += GRAVITY;
+                if ((keys['ArrowUp'] || keys['w'] || keys[' ']) && this.grounded) {
+                    this.vy = JUMP_FORCE - this.jumpBoost;
+                    this.grounded = false;
+                }
+
+                this.x += this.vx; this.resolveCollisions(true);
+                this.y += this.vy; this.resolveCollisions(false);
+
+                // Hazards
+                spikes.forEach(s => { if (this.intersect(this, s)) this.die(); });
+                lava.forEach(l => { if (this.intersect(this, l)) this.eliminate(); });
+                
+                // Items
+                items = items.filter(item => {
+                    if (this.intersect(this, item)) {
+                        if (item.type === 'speed') this.speedBoost = 0.4;
+                        if (item.type === 'jump') this.jumpBoost = 3;
+                        setTimeout(() => { this.speedBoost = 0; this.jumpBoost = 0; }, 3000);
+                        return false;
+                    }
+                    return true;
+                });
+
+                checkpoints.forEach(c => { if (this.intersect(this, c)) { this.spawnX = c.x; this.spawnY = c.y - 20; } });
+                if (finishLine && this.intersect(this, finishLine)) this.complete();
+            }
+
+            resolveCollisions(horizontal) {
+                if (horizontal) this.grounded = false;
+                walls.forEach(w => {
+                    if (this.intersect(this, w)) {
+                        if (horizontal) {
+                            if (this.vx > 0) this.x = w.x - 30; else this.x = w.x + w.w;
+                            this.vx = 0;
+                        } else {
+                            if (this.vy > 0) { this.y = w.y - 30; this.grounded = true; this.vy = 0; }
+                            else { this.y = w.y + w.h; this.vy = 0; }
+                        }
+                    }
+                });
+            }
+
+            intersect(a, b) { return a.x < b.x + (b.w||32) && a.x + 30 > b.x && a.y < b.y + (b.h||32) && a.y + 30 > b.y; }
+            die() { this.x = this.spawnX; this.y = this.spawnY; this.vx = 0; this.vy = 0; }
+            eliminate() { this.eliminated = true; syncPlayer(); }
+            complete() { this.finished = true; this.finishTime = ((Date.now() - gameStartTime)/1000).toFixed(2); syncPlayer(); }
+
+            draw(camX, isLocal = false) {
+                if (this.eliminated) return;
+                ctx.save();
+                ctx.translate(this.x - camX, this.y);
+                
+                // Trail for powerups
+                if (this.speedBoost > 0) {
+                    ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+                    ctx.fillRect(-10, 0, 10, 30);
+                }
+
+                ctx.fillStyle = isLocal ? this.color : '#666';
+                if (!isLocal) ctx.globalAlpha = 0.6;
+                ctx.fillRect(0, 0, 30, 30);
+                
+                // Eyes
+                ctx.fillStyle = 'white';
+                ctx.fillRect(this.vx >= 0 ? 20 : 2, 6, 6, 6);
+                
+                ctx.restore();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 10px Inter'; ctx.textAlign = 'center';
+                ctx.fillText(this.name, this.x - camX + 15, this.y - 10);
+                
+                // Stars
+                for(let i=0; i<this.stars; i++) {
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.fillText('★', this.x - camX + 5 + (i*10), this.y - 22);
+                }
+            }
+        }
+
+        // --- FIREBASE & MULTIPLAYER ---
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'speedrunner-star-rivals';
+
+        let lobbyId = null, isHost = false, gameState = 'IDLE', gameStartTime = 0, currentUser = null;
+        const localPlayer = new Player('local', 'Player');
+        let remotePlayers = {};
+        const keys = {};
+
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+            onAuthStateChanged(auth, u => { 
+                currentUser = u;
+                if(u) localPlayer.id = u.uid; 
+            });
+        }
+
+        async function syncPlayer() {
+            if (!lobbyId || !currentUser) return;
+            const lobbyRef = doc(db, 'artifacts', appId, 'public', 'data', 'lobbies', lobbyId);
+            try {
+                await updateDoc(lobbyRef, {
+                    [`players.${currentUser.uid}`]: {
+                        id: currentUser.uid,
+                        name: localPlayer.name,
+                        x: localPlayer.x, y: localPlayer.y,
+                        finished: localPlayer.finished,
+                        eliminated: localPlayer.eliminated,
+                        finishTime: localPlayer.finishTime,
+                        stars: localPlayer.stars,
+                        vote: currentVote
+                    }
+                });
+            } catch (e) { console.error("Sync error", e); }
+        }
+
+        // --- LOBBY LOGIC ---
+        let currentVote = -1;
+        window.voteArena = (idx) => {
+            currentVote = idx;
+            document.querySelectorAll('.vote-card').forEach((c, i) => c.classList.toggle('selected', i === idx));
+            syncPlayer();
+        };
+
+        const showMenu = (id) => {
+            ['menu-main', 'menu-lobby', 'menu-results'].forEach(m => document.getElementById(m).classList.add('hidden'));
+            if (id) document.getElementById(id).classList.remove('hidden');
+            document.getElementById('ui-overlay').style.display = id ? 'flex' : 'none';
+        };
+
+        document.getElementById('btn-create').onclick = async () => {
+            if (!currentUser) return;
+            localPlayer.name = document.getElementById('user-name').value || "PLAYER";
+            lobbyId = Math.random().toString(36).substring(2, 6).toUpperCase();
+            isHost = true;
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lobbies', lobbyId), {
+                    host: currentUser.uid, status: 'LOBBY', players: {}, startTime: 0, currentArena: 0
+                });
+                joinLobby(lobbyId);
+            } catch (e) { console.error("Create error", e); }
+        };
+
+        document.getElementById('btn-join').onclick = () => {
+            const code = document.getElementById('join-code').value.toUpperCase();
+            if (code) joinLobby(code);
+        };
+
+        function joinLobby(id) {
+            if (!currentUser) return;
+            lobbyId = id;
+            localPlayer.name = document.getElementById('user-name').value || "PLAYER";
+            document.getElementById('display-code').innerText = id;
+            showMenu('menu-lobby');
+            
+            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'lobbies', lobbyId), (snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+                remotePlayers = data.players || {};
+                const players = Object.values(remotePlayers);
+
+                // Update Lobby UI
+                document.getElementById('player-count').innerText = `${players.length}/6 Players`;
+                document.getElementById('player-list').innerHTML = players.map(p => `<span class="bg-white/10 px-3 py-1 rounded text-sm">${p.name} ${p.stars > 0 ? '★'.repeat(p.stars) : ''}</span>`).join('');
+                
+                // Update Vote Counts
+                [0, 1, 2].forEach(i => {
+                    const count = players.filter(p => p.vote === i).length;
+                    document.getElementById(`count-${i}`).innerText = count;
+                });
+
+                if (isHost) document.getElementById('btn-start').classList.remove('hidden');
+                
+                if (data.status === 'STARTING' && gameState !== 'STARTING') {
+                    gameState = 'STARTING'; 
+                    activeArena = data.currentArena;
+                    loadArena(activeArena);
+                    showMenu(null); 
+                    document.getElementById('game-ui').classList.remove('hidden');
+                    runCountdown(data.startTime);
+                } else if (data.status === 'PLAYING') {
+                    gameState = 'PLAYING'; gameStartTime = data.startTime;
+                    // Check for round end
+                    const winner = players.find(p => p.finished);
+                    if (winner && isHost) endRound(winner);
+                } else if (data.status === 'ROUND_OVER' && gameState !== 'ROUND_OVER') {
+                    gameState = 'ROUND_OVER';
+                    showRoundResults(data.roundWinner);
+                }
+            }, (error) => console.error("Lobby watch error", error));
+            syncPlayer();
+        }
+
+        async function endRound(winnerData) {
+            if (!currentUser) return;
+            const lobbyRef = doc(db, 'artifacts', appId, 'public', 'data', 'lobbies', lobbyId);
+            const winnerId = winnerData.id;
+            const newStars = (remotePlayers[winnerId]?.stars || 0) + 1;
+            
+            await updateDoc(lobbyRef, { 
+                status: 'ROUND_OVER', 
+                roundWinner: winnerData,
+                [`players.${winnerId}.stars`]: newStars
+            });
+        }
+
+        function showRoundResults(winner) {
+            showMenu('menu-results');
+            document.getElementById('winner-name').innerText = `${winner.name} finished in ${winner.finishTime}s!`;
+            
+            const players = Object.values(remotePlayers).sort((a,b) => b.stars - a.stars);
+            document.getElementById('stars-leaderboard').innerHTML = players.map(p => `
+                <div class="flex justify-between font-bold text-lg">
+                    <span>${p.name}</span>
+                    <span class="text-yellow-400">${'★'.repeat(p.stars)}</span>
+                </div>
+            `).join('');
+
+            const matchWinner = players.find(p => p.stars >= 3);
+            if (matchWinner) {
+                document.getElementById('winner-title').innerText = "MATCH OVER!";
+                document.getElementById('winner-name').innerText = `${matchWinner.name} IS THE CHAMPION!`;
+                if (isHost) document.getElementById('btn-restart').classList.remove('hidden');
+            } else if (isHost) {
+                document.getElementById('btn-next-round').classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('btn-next-round').onclick = async () => {
+            if (!currentUser) return;
+            const votes = [0, 0, 0];
+            Object.values(remotePlayers).forEach(p => { if(p.vote >= 0) votes[p.vote]++; });
+            const chosen = votes.indexOf(Math.max(...votes));
+            
+            localPlayer.reset();
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lobbies', lobbyId), {
+                status: 'STARTING',
+                currentArena: chosen,
+                startTime: Date.now() + 3500
+            });
+        };
+
+        function runCountdown(startTime) {
+            const el = document.getElementById('countdown'); el.style.opacity = '1';
+            const itv = setInterval(() => {
+                const diff = Math.ceil((startTime - Date.now()) / 1000);
+                if (diff <= 0) {
+                    el.innerText = "GO!"; clearInterval(itv); 
+                    setTimeout(() => el.style.opacity = '0', 1000);
+                    if (isHost) updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lobbies', lobbyId), { status: 'PLAYING', startTime: Date.now() });
+                } else { el.innerText = diff; }
+            }, 500);
+        }
+
+        // --- GAME LOOP ---
+        function loadArena(idx) {
+            const arena = ARENAS[idx];
+            walls = []; spikes = []; checkpoints = []; items = []; lava = []; finishLine = null;
+            arena.map.forEach((row, y) => {
+                row.split('').forEach((char, x) => {
+                    const rect = { x: x * TILE_SIZE, y: y * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE };
+                    if (char === '1') walls.push(rect);
+                    if (char === '2') spikes.push(rect);
+                    if (char === '3') finishLine = rect;
+                    if (char === '4') checkpoints.push(rect);
+                    if (char === '7') items.push({...rect, type: 'speed'});
+                    if (char === '8') lava.push(rect);
+                });
+            });
+        }
+
+        function loop() {
+            if (!canvas || !ctx) return;
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+            
+            const arena = ARENAS[activeArena];
+            const camX = Math.max(0, localPlayer.x - canvas.width/2);
+
+            ctx.fillStyle = arena.bg; ctx.fillRect(0,0, canvas.width, canvas.height);
+            
+            // Draw Map
+            ctx.fillStyle = arena.color;
+            walls.forEach(w => ctx.fillRect(w.x - camX, w.y, w.w, w.h));
+            
+            ctx.fillStyle = '#ef4444';
+            spikes.forEach(s => {
+                ctx.beginPath();
+                ctx.moveTo(s.x - camX, s.y + TILE_SIZE); ctx.lineTo(s.x + TILE_SIZE/2 - camX, s.y); ctx.lineTo(s.x + TILE_SIZE - camX, s.y + TILE_SIZE);
+                ctx.fill();
+            });
+
+            ctx.fillStyle = '#f97316';
+            lava.forEach(l => ctx.fillRect(l.x - camX, l.y + 10, l.w, l.h - 10));
+
+            ctx.fillStyle = '#10b981';
+            if (finishLine) ctx.fillRect(finishLine.x - camX, finishLine.y, finishLine.w, finishLine.h);
+
+            items.forEach(item => {
+                ctx.fillStyle = item.type === 'speed' ? '#fbbf24' : '#3b82f6';
+                ctx.fillRect(item.x - camX + 10, item.y + 10, 20, 20);
+            });
+
+            // Draw Players
+            Object.values(remotePlayers).forEach(p => {
+                if (currentUser && p.id !== currentUser.uid) {
+                    const ghost = new Player(p.id, p.name);
+                    Object.assign(ghost, p);
+                    ghost.draw(camX);
+                }
+            });
+            localPlayer.update();
+            localPlayer.draw(camX, true);
+
+            if (gameState === 'PLAYING') {
+                document.getElementById('timer').innerText = ((Date.now() - gameStartTime)/1000).toFixed(2);
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        window.onload = async () => {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            await initAuth();
+            loop();
+        };
+
+        window.onkeydown = (e) => keys[e.key] = true;
+        window.onkeyup = (e) => keys[e.key] = false;
+        setInterval(() => { if (gameState === 'PLAYING' && !localPlayer.finished) syncPlayer(); }, 50);
+
+    </script>
+</body>
+</html>
